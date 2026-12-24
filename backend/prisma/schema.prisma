@@ -1,0 +1,185 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id          String           @id @default(cuid())
+  name        String           @db.VarChar(100)
+  email       String           @unique @db.VarChar(254)
+  phone       String?          @db.VarChar(30)
+  password    String
+  role        Role             @default(USER)
+  sessions    RefreshSession[]
+  bookings    Booking[]        @relation("Customer")
+  cancelled   Booking[]        @relation("CancelledBy")
+  requests    IdempotencyKey[]
+  audit       AuditLog[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model RefreshSession {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokens    RefreshToken[]
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime       @default(now())
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  hash       String         @id @db.Char(64)
+  sessionId  String
+  session    RefreshSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  consumedAt DateTime?
+  createdAt  DateTime       @default(now())
+  @@index([sessionId])
+}
+
+model Sport {
+  id     String  @id @default(cuid())
+  name   String  @unique @db.VarChar(80)
+  venues Venue[]
+}
+
+model Venue {
+  id          String                @id @default(cuid())
+  name        String                @db.VarChar(120)
+  sportId     String
+  sport       Sport                 @relation(fields: [sportId], references: [id])
+  location    String                @db.VarChar(100)
+  address     String                @db.VarChar(250)
+  description String                @db.Text
+  rate        Decimal               @db.Decimal(10, 2)
+  timezone    String                @db.VarChar(80)
+  active      Boolean               @default(true)
+  images      VenueImage[]
+  amenities   VenueAmenity[]
+  hours       VenueOperatingHours[]
+  slots       BookingSlot[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  @@index([active, sportId, rate])
+  @@index([location])
+  @@index([name])
+}
+
+model VenueImage {
+  id      String @id @default(cuid())
+  venueId String
+  venue   Venue  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  url     String @db.VarChar(1000)
+  position Int
+  @@unique([venueId, position])
+}
+
+model Amenity {
+  id     String         @id @default(cuid())
+  name   String         @unique @db.VarChar(80)
+  venues VenueAmenity[]
+}
+
+model VenueAmenity {
+  venueId   String
+  amenityId String
+  venue     Venue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  amenity   Amenity @relation(fields: [amenityId], references: [id])
+  @@id([venueId, amenityId])
+}
+
+model VenueOperatingHours {
+  venueId String
+  weekday Int
+  opens   Int
+  closes  Int
+  venue   Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  @@id([venueId, weekday])
+}
+
+model BookingSlot {
+  id          String                 @id @default(cuid())
+  venueId     String
+  venue       Venue                  @relation(fields: [venueId], references: [id])
+  startAt     DateTime
+  endAt       DateTime
+  blocked     Boolean                @default(false)
+  bookings    Booking[]
+  reservation ActiveSlotReservation?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  @@unique([venueId, startAt])
+  @@index([venueId, endAt])
+}
+
+model Booking {
+  id             String                 @id @default(cuid())
+  reference      String                 @unique @db.VarChar(30)
+  userId         String
+  user           User                   @relation("Customer", fields: [userId], references: [id])
+  slotId         String
+  slot           BookingSlot            @relation(fields: [slotId], references: [id])
+  reservation    ActiveSlotReservation?
+  requests       IdempotencyKey[]
+  amount         Decimal                @db.Decimal(12, 2)
+  customerName   String                 @db.VarChar(100)
+  customerEmail  String                 @db.VarChar(254)
+  customerPhone  String                 @db.VarChar(30)
+  status         BookingStatus          @default(CONFIRMED)
+  cancelledAt    DateTime?
+  cancelReason   String?                @db.VarChar(250)
+  cancelledById  String?
+  cancelledBy    User?                  @relation("CancelledBy", fields: [cancelledById], references: [id])
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  @@unique([id, slotId])
+  @@index([userId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([slotId])
+}
+
+model ActiveSlotReservation {
+  slotId    String      @id
+  slot      BookingSlot @relation(fields: [slotId], references: [id])
+  bookingId String      @unique
+  booking   Booking     @relation(fields: [bookingId, slotId], references: [id, slotId])
+  @@unique([bookingId, slotId])
+}
+
+model IdempotencyKey {
+  userId      String
+  key         String  @db.VarChar(80)
+  fingerprint String  @db.Char(64)
+  bookingId   String
+  user        User    @relation(fields: [userId], references: [id])
+  booking     Booking @relation(fields: [bookingId], references: [id])
+  createdAt   DateTime @default(now())
+  @@id([userId, key])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  action    String   @db.VarChar(60)
+  entityId  String
+  createdAt DateTime @default(now())
+  @@index([actorId, createdAt])
+}
