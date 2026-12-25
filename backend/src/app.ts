@@ -14,6 +14,7 @@ import { bookings } from './bookings.js';
 import { sports, venues } from './venues.js';
 import { admin } from './admin.js';
 import { spec } from './openapi.js';
+import { fileURLToPath } from 'node:url';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -55,6 +56,17 @@ api.use('/bookings', bookings);
 api.use('/admin', admin);
 app.use('/api/v1', api);
 app.use('/api/v1', (_req, res) => res.status(404).json({ error: { message: 'Endpoint not found.' } }));
+if (process.env.SERVE_WEB === 'true') {
+  const webRoot = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
+  app.use(express.static(webRoot));
+
+  app.get(/.*/, (req, res, next) => {
+    if (!req.accepts('html') || /^\/(?:api|assets|images)(?:\/|$)/.test(req.path)) {
+      return next();
+    }
+    res.sendFile('index.html', { root: webRoot });
+  });
+}
 app.use((_req, res) => res.status(404).json({ error: { message: 'Endpoint not found.' } }));
 
 const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
