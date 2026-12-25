@@ -8,6 +8,63 @@ React, Vite, TypeScript and Tailwind power the frontend. React Router, Redux Too
 
 [Mobile preview](docs/screenshots/mobile.png) · [Administrator dashboard](docs/screenshots/admin.png)
 
+## Run without Docker
+
+### 1. Prepare MySQL
+
+Install Node.js 22 LTS (22.20 or later) and start MySQL 8. On a fresh local MySQL installation, connect with `mysql -u root -p` and run the following. Replace `REPLACE_WITH_LOCAL_PASSWORD` with a strong URL-safe password.
+
+```sql
+CREATE DATABASE IF NOT EXISTS playslot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'playslot'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
+GRANT ALL PRIVILEGES ON playslot.* TO 'playslot'@'127.0.0.1';
+```
+
+If you already have a MySQL database and user for PlaySlot, use their connection details in the next step.
+
+### 2. Configure the root `.env` file
+
+In the project root, copy `.env.example` to `.env` if you don't already have one. In PowerShell, use `Copy-Item .env.example .env`. Update these entries, using the same MySQL password you set above and the port your MySQL server uses:
+
+```dotenv
+DATABASE_URL=mysql://playslot:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:3306/playslot
+JWT_SECRET=REPLACE_WITH_GENERATED_SECRET
+SERVE_WEB=true
+NODE_ENV=development
+PORT=4000
+APP_ORIGIN=http://localhost:4000,http://127.0.0.1:4000
+COOKIE_SECURE=false
+```
+
+Generate the signing secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and paste it into `JWT_SECRET`.
+
+### 3. Install dependencies and prepare the database
+
+Run these commands from the project root:
+
+```bash
+npm ci
+npm run db:generate
+npm run db:deploy
+```
+
+If Windows PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm` in these commands.
+
+For demo venues, sample bookings and demo accounts, set `SEED_DEMO=true`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` and `SEED_USER_PASSWORD` in `.env`, then run `npm run db:seed`. Use passwords with at least 12 characters. The admin uses the configured email and password. The demo customers are `maya@example.test` and `arjun@example.test` and use `SEED_USER_PASSWORD`. You can also sign up for a regular customer account through the app.
+
+### 4. Build and open PlaySlot
+
+```bash
+npm run build
+npm run start
+```
+
+Open [PlaySlot](http://localhost:4000/) or [Swagger](http://localhost:4000/api/v1/docs/). Express serves the React app and API together on port 4000. On later launches, start MySQL and run `npm run start`. Rebuild after changing the source code.
+
+### Development with hot reload
+
+After steps 1–3, set `SERVE_WEB=false` and `APP_ORIGIN=http://127.0.0.1:5173` in `.env`. Keep `PORT=4000` so Vite can reach the API. Run `npm run dev` and open [the development URL](http://127.0.0.1:5173/).
+
 ## Run with Docker Compose
 
 1. Install Docker with Compose v2.
@@ -23,17 +80,7 @@ docker compose run --rm --no-deps migrate npm run db:seed
 
 Open [PlaySlot](http://localhost:5173/), [Swagger](http://localhost:5173/api/v1/docs/) or [API readiness](http://localhost:5173/api/v1/ready). The initial admin uses the configured email and password. Demo customers are `maya@example.test` and `arjun@example.test` with the configured demo password. Start fresh demo environments to repopulate the 14-day slot fixture. Compose applies migrations before starting the API. Run `docker compose logs -f backend` for API logs and `docker compose down` to stop services while preserving the MySQL volume.
 
-## Run without Docker
-
-Use Node 22 LTS (22.20 or later) and MySQL 8. Create the `playslot` schema and its user, then set `DATABASE_URL`, `JWT_SECRET` and demo settings in `.env`. The application binds the Vite server to loopback and uses its same-origin API proxy. Use [the local development URL](http://127.0.0.1:5173/) and the matching `APP_ORIGIN`.
-
-```bash
-npm ci
-npm run db:generate
-npm run db:deploy
-npm run db:seed
-npm run dev
-```
+## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
@@ -43,6 +90,7 @@ npm run dev
 | `JWT_SECRET` | Random access-token signing secret, at least 32 characters |
 | `APP_ORIGIN` | Comma-delimited allowlist for browser and cookie requests |
 | `PORT`, `WEB_PORT` | API port for native development and loopback web port for Compose |
+| `SERVE_WEB` | Serve the built React frontend from Express when set to `true` |
 | `CANCELLATION_MINUTES`, `REFRESH_DAYS` | Customer cancellation window and refresh family lifetime |
 | `COOKIE_SECURE`, `ALLOW_INSECURE_LOCAL` | HTTPS cookie policy and loopback-only HTTP mode |
 | `TRUST_PROXY`, `COMPOSE_TRUST_PROXY` | Trusted proxy hop counts for native and Compose installs |
